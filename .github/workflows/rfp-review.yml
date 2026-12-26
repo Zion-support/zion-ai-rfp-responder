@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'index.html'
+      - 'index-*.html'
       - '.github/workflows/rfp-review.yml'
 permissions:
   contents: read
@@ -46,4 +47,44 @@ jobs:
           assert.doesNotMatch(html.match(/<style>([\s\S]*?)<\/style>/)[1], /\{\{|\}\}/);
           assert.doesNotMatch(html, /Discovery \$99|Status: Compliant/);
           console.log('RFP demo: review status, local text handling, limit, free Discovery, labels, CSS passed.');
+          NODE
+      - name: Test locale parity
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const assert = require('node:assert/strict');
+          const root = 'https://ziontechgroup.com/zion-ai-rfp-responder/';
+          const cases = [
+            ['index.html','en','NOT VERIFIED','Free Discovery'],
+            ['index-pt-br.html','pt-BR','NÃO VERIFICADO','Discovery gratuito'],
+            ['index-es.html','es','NO VERIFICADO','Discovery gratuito'],
+            ['index-fr.html','fr','NON VÉRIFIÉ','Discovery gratuit'],
+            ['index-de.html','de','NICHT GEPRÜFT','Kostenloses Discovery']
+          ];
+          for (const [file, lang, status, free] of cases) {
+            const html = fs.readFileSync(file, 'utf8');
+            assert.ok(html.includes('<html lang="'+lang+'"'));
+            assert.ok(html.includes('rel="canonical" href="'+root+(file==='index.html'?'':file)+'"'));
+            assert.equal((html.match(/rel="alternate" hreflang=/g)||[]).length,6);
+            for (const [other, code] of cases) {
+              assert.ok(html.includes('rel="alternate" hreflang="'+code+'" href="'+root+(other==='index.html'?'':other)+'"'));
+            }
+            assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
+            assert.ok(html.includes('<label for="p">') && html.includes('aria-live="polite"'));
+            assert.ok(html.includes(free) && !html.includes('Discovery $99'));
+            const input={value:''},output={style:{},textContent:''};
+            const context=vm.createContext({document:{getElementById:id=>id==='p'?input:output}});
+            vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
+            context.rfp(); assert.ok(output.textContent.length>0);
+            input.value='Example requirement one; <img src=x onerror=alert(1)> test';
+            context.rfp();
+            assert.equal(output.textContent.split(status).length-1,2);
+            assert.match(output.textContent,/<img src=x onerror=alert\(1\)>/);
+            assert.doesNotMatch(output.textContent,/Status: Compliant|Discovery \$99/);
+            input.value=Array.from({length:12},(_,i)=>'Example requirement number '+i).join(';');
+            context.rfp(); assert.equal(output.textContent.split(status).length-1,8);
+            console.log(file, lang, 'OK');
+          }
           NODE
