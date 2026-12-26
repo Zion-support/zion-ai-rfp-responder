@@ -1,0 +1,49 @@
+name: RFP review checks
+on:
+  pull_request:
+    paths:
+      - 'index.html'
+      - '.github/workflows/rfp-review.yml'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test local demo
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const vm = require('node:vm');
+          const assert = require('node:assert/strict');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const match = html.match(/<script>([\s\S]*?)<\/script>/);
+          assert.ok(match, 'the local demo script must exist');
+          const input = { value: '' };
+          const output = { style: {}, textContent: '' };
+          const context = vm.createContext({ document: { getElementById(id) {
+            assert.ok(id === 'p' || id === 'o');
+            return id === 'p' ? input : output;
+          } } });
+          vm.runInContext(match[1], context);
+          context.rfp();
+          assert.match(output.textContent, /fictional or anonymized/);
+          input.value = 'Provide documented support coverage; Define the delivery schedule; <img src=x onerror=alert(1)> test';
+          context.rfp();
+          assert.equal((output.textContent.match(/NOT VERIFIED/g) || []).length, 3);
+          assert.match(output.textContent, /<img src=x onerror=alert\(1\)>/);
+          assert.doesNotMatch(output.textContent, /Status: Compliant|Discovery \$99/);
+          assert.match(output.textContent, /Free Discovery/);
+          input.value = Array.from({ length: 12 }, (_, i) => 'Example requirement number ' + i).join(';');
+          context.rfp();
+          assert.equal((output.textContent.match(/NOT VERIFIED/g) || []).length, 8);
+          assert.match(html, /<label for="p">/);
+          assert.match(html, /role="status" aria-live="polite"/);
+          assert.doesNotMatch(html.match(/<style>([\s\S]*?)<\/style>/)[1], /\{\{|\}\}/);
+          assert.doesNotMatch(html, /Discovery \$99|Status: Compliant/);
+          console.log('RFP demo: review status, local text handling, limit, free Discovery, labels, CSS passed.');
+          NODE
