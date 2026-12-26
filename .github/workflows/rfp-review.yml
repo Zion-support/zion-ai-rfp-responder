@@ -5,6 +5,7 @@ on:
       - 'index.html'
       - 'index-*.html'
       - '.github/workflows/rfp-review.yml'
+      - 'tests/rfp-browser.cjs'
 permissions:
   contents: read
 jobs:
@@ -88,3 +89,10 @@ jobs:
             console.log(file, lang, 'OK');
           }
           NODE
+
+      - name: Install Chromium browser test dependency
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.62.0
+          npx playwright install --with-deps chromium
+      - name: Test all five locales in Chromium
+        run: node tests/rfp-browser.cjs
