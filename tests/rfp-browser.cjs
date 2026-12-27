@@ -1,15 +1,39 @@
-const { chromium }=require('playwright');
+const fs=require('node:fs');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const cases=[
-['index.html','en','NOT VERIFIED','index-pt-br.html','/discovery/#dq'],
+['index.html','en','NOT VERIFIED','index-pt-br.html','/en/discovery/#dq'],
 ['index-pt-br.html','pt-BR','NÃO VERIFICADO','index-es.html','/pt/discovery/#dq'],
 ['index-es.html','es','NO VERIFICADO','index-fr.html','/es/discovery/#dq'],
 ['index-fr.html','fr','NON VÉRIFIÉ','index-de.html','/fr/discovery/#dq'],
 ['index-de.html','de','NICHT GEPRÜFT','index.html','/de/discovery/#dq']
 ];
-(async()=>{
+const site='https://ziontechgroup.com';
+const plans=site+'/en/plans/';
+function checkCTA(){
+ for(const [file,lang,, ,discovery] of cases){
+  const html=fs.readFileSync(path.join(process.cwd(),file),'utf8');
+  const links=[...html.matchAll(/<a[^>]*href="(https:\/\/ziontechgroup\.com(?:\/[a-z-]+)?\/discovery\/#dq)"([^>]*)>/g)];
+  assert.equal(links.length,lang==='en'?2:3,file);
+  for(const [,href,attrs] of links){
+   assert.equal(href,site+discovery,file);
+   assert.match(attrs,new RegExp('hreflang="'+lang+'"'),file);
+  }
+  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.deepEqual(script.match(/https:\/\/ziontechgroup\.com(?:\/[a-z-]+)?\/discovery\/#dq/g),[site+discovery],file);
+  const planLinks=[...html.matchAll(/<a[^>]*href="(https:\/\/ziontechgroup\.com(?:\/[a-z-]+)?\/plans\/)"([^>]*)>/g)];
+  if(lang==='en'){
+   assert.equal(planLinks.length,1,file);
+   assert.equal(planLinks[0][1],plans,file);
+   assert.match(planLinks[0][2],/hreflang="en"/,file);
+  }else assert.equal(planLinks.length,0,file);
+ }
+ console.log('Five locale CTA contracts passed');
+}
+checkCTA();
+if(!process.argv.includes('--static-only')) (async()=>{
+const {chromium}=require('playwright');
 const browser=await chromium.launch();
 try {
 for(const [file,lang,status,next,discovery] of cases) for(const width of [200,390,1366]){
@@ -36,13 +60,50 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.match(await output.innerText(),/<img src=x onerror=alert\(1\)>/);
  assert.equal(await output.locator('img').count(),0);
  assert.equal((await output.innerText()).split(status).length-1,2);
+ assert.ok((await output.innerText()).includes(site+discovery));
  assert.ok(await page.locator('a[href$="'+discovery+'"]').count()>0);
  assert.equal(await page.locator('.languages a[aria-current="page"]').getAttribute('hreflang'),lang);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,file+' overflow '+width);
  await page.locator('.languages a[href="'+next+'"]').click();
  assert.equal(path.basename(new URL(page.url()).pathname),next);
  assert.equal(traffic.length,0);assert.equal(errors.length,0);
- await page.close();console.log(file,width,'PASS');
+ // Preserve the strict no-network demo assertion above; intercept only verified navigation routes now.
+ const start=pathToFileURL(path.join(process.cwd(),file)).href;
+ const discoveryUrl=site+discovery;
+ const discoveryPage=discoveryUrl.split('#')[0];
+ const discoveryCanonical=lang==='pt-BR'?site+'/discovery/':discoveryPage;
+ const navigation=[];
+ await page.route(discoveryPage,r=>{
+  navigation.push([r.request().method(),r.request().url()]);
+  if(r.request().method()!=='GET')return r.abort();
+  return r.fulfill({contentType:'text/html;charset=utf-8',body:'<!doctype html><html lang="'+lang+'"><head><link rel="canonical" href="'+discoveryCanonical+'"></head><main><h1>Discovery fixture</h1><section id="dq"><h2>Priorities</h2></section></main></html>'});
+ });
+ for(let i=0;i<(lang==='en'?2:3);i++){
+  await page.goto(start);
+  const link=page.locator('a[href="'+discoveryUrl+'"]').nth(i);
+  assert.equal(await link.getAttribute('hreflang'),lang);
+  await Promise.all([page.waitForURL(discoveryUrl),link.press('Enter')]);
+  assert.equal(await page.locator('html').getAttribute('lang'),lang);
+  assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),discoveryCanonical);
+  assert.equal(await page.locator('#dq').count(),1);
+ }
+ if(lang==='en'){
+  await page.route(plans,r=>{
+   navigation.push([r.request().method(),r.request().url()]);
+   if(r.request().method()!=='GET')return r.abort();
+   return r.fulfill({contentType:'text/html;charset=utf-8',body:'<!doctype html><html lang="en"><head><link rel="canonical" href="'+plans+'"></head><main><h1>Plans fixture</h1></main></html>'});
+  });
+  await page.goto(start);
+  const plan=page.locator('a[href="'+plans+'"]');
+  assert.equal(await plan.getAttribute('hreflang'),'en');
+  await Promise.all([page.waitForURL(plans),plan.press('Enter')]);
+  assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),plans);
+ }
+ assert.equal(navigation.length,3);
+ assert.ok(navigation.every(([m,u])=>m==='GET' && (u===discoveryPage||u===plans)));
+ assert.equal(traffic.length,0);assert.equal(errors.length,0);
+ await page.close();console.log(file,width,'PASS; exact native CTA destinations and no external requests');
 }
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
