@@ -24,6 +24,14 @@ function checkPilot(html,lang){
  assert.doesNotMatch(html,/EU AI Act and GDPR readiness checks for AI systems\./);
  assert.ok(fs.readFileSync('README.md','utf8').includes(href));
 }
+const methodCopy={"en":"How the demo selects excerpts: it splits on periods, line breaks and semicolons. This can split abbreviations or decimal values (such as 99.9%). It ignores fragments of eight or fewer characters and lists only the first eight remaining fragments, showing at most 90 characters of each. The numbered Section suggestions follow position, not meaning. Compare every requirement against the original text; a missing or shortened excerpt is not proof that a requirement is absent or satisfied.","pt-BR":"Como a demonstração seleciona trechos: divide o texto por pontos, quebras de linha e pontos e vírgulas. Isso pode separar abreviaturas ou valores decimais (como 99.9%). Ignora fragmentos de até oito caracteres e lista apenas os oito primeiros fragmentos restantes, mostrando no máximo 90 caracteres de cada. Compare cada requisito com o texto original; um trecho omitido ou truncado não comprova que o requisito esteja ausente ou atendido.","es":"Cómo selecciona fragmentos la demostración: divide el texto por puntos, saltos de línea y punto y coma. Puede separar abreviaturas o valores decimales (como 99.9%). Ignora fragmentos de ocho caracteres o menos y muestra solo los ocho primeros fragmentos restantes, con un máximo de 90 caracteres de cada uno. Compara todos los requisitos con el texto original; un fragmento omitido o recortado no demuestra que un requisito esté ausente o cumplido.","fr":"Comment la démonstration sélectionne les extraits : elle découpe le texte aux points, sauts de ligne et points-virgules. Cela peut scinder des abréviations ou des valeurs décimales (comme 99.9%). Elle ignore les fragments de huit caractères ou moins et ne liste que les huit premiers fragments restants, dans la limite de 90 caractères chacun. Comparez chaque exigence au texte original : un extrait omis ou tronqué ne prouve pas qu’une exigence est absente ou satisfaite.","de":"So wählt die Demo Textausschnitte aus: Sie trennt nach Punkten, Zeilenumbrüchen und Semikolons. Dadurch können Abkürzungen oder Dezimalwerte (z. B. 99.9%) getrennt werden. Fragmente bis einschließlich acht Zeichen werden ignoriert; nur die ersten acht verbleibenden Fragmente werden mit höchstens 90 Zeichen pro Fragment angezeigt. Gleichen Sie jede Anforderung mit dem Originaltext ab: Ein ausgelassener oder gekürzter Ausschnitt belegt nicht, dass eine Anforderung fehlt oder erfüllt ist."};
+function checkMethod(html,lang){
+ assert.deepEqual([...html.matchAll(/<p class="lead" id="extraction-method">([^<]+)<\/p>/g)].map(m=>m[1]),[methodCopy[lang]]);
+ assert.ok(html.includes('<textarea id="p" aria-describedby="extraction-method"'));
+ assert.ok(html.indexOf('id="extraction-method"')<html.indexOf('id="p"'));
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ assert.ok(script.includes('s.length>8')&&script.includes('.slice(0,8)')&&script.includes('r.slice(0,90)'));
+}
 function checkCTA(){
  for(const [file,lang,, ,discovery] of cases){
   const html=fs.readFileSync(path.join(process.cwd(),file),'utf8');
@@ -34,6 +42,7 @@ function checkCTA(){
    assert.match(attrs,new RegExp('hreflang="'+lang+'"'),file);
   }
   checkPilot(html,lang);
+  checkMethod(html,lang);
   const review=accessibility(lang);
   assert.ok(html.includes('id="accessibility-planner" href="'+review+'" lang="'+lang+'" hreflang="'+lang+'"'));
   assert.equal((html.match(/id="accessibility-planner"/g)||[]).length,1);
@@ -58,6 +67,11 @@ assert.notEqual(oldClaim,pilotEN);assert.throws(()=>checkPilot(oldClaim,'en'));
 const wrongPilot=pilotPT.replace(pilotURL('pt-BR'),pilotURL('en'));
 assert.notEqual(wrongPilot,pilotPT);assert.throws(()=>checkPilot(wrongPilot,'pt-BR'));
 console.log('Two negative pilot capability and language mutations rejected');
+assert.throws(()=>checkMethod(pilotPT.replace(methodCopy['pt-BR'],'Extrai todos os requisitos com precisão.'),'pt-BR'));
+assert.throws(()=>checkMethod(pilotPT.replace(/<p class="lead" id="extraction-method">[^<]+<\/p>/,''),'pt-BR'));
+assert.throws(()=>checkMethod(pilotPT.replace('aria-describedby="extraction-method"',''),'pt-BR'));
+assert.ok(fs.readFileSync('README.md','utf8').includes('not an exhaustive requirement inventory'));
+console.log('Five excerpt-method contracts; three missing/false/inaccessible method mutants rejected');
 if(!process.argv.includes('--static-only')) (async()=>{
 const {chromium}=require('playwright');
 const browser=await chromium.launch();
@@ -75,6 +89,9 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.equal(await page.evaluate(()=>document.activeElement.id),'main-content');
  const input=page.locator('#p'),output=page.locator('#o'),button=page.locator('#demo button');
  assert.equal(await input.getAttribute('id'),'p');
+ assert.equal(await input.getAttribute('aria-describedby'),'extraction-method');
+ assert.equal(await page.locator('#extraction-method').innerText(),methodCopy[lang]);
+ assert.equal(await page.locator('#extraction-method').isVisible(),true);
  await input.focus();await page.keyboard.press('Tab');assert.equal(await button.evaluate(e=>document.activeElement===e),true);
  await page.keyboard.press('Enter');assert.ok((await output.innerText()).length>0);
  const example=Array.from({length:10},(_,i)=>'Example requirement number '+i).join(';')+'; <img src=x onerror=alert(1)> test';
@@ -87,6 +104,16 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.equal(await output.locator('img').count(),0);
  assert.equal((await output.innerText()).split(status).length-1,2);
  assert.ok((await output.innerText()).includes(site+discovery));
+ const boundarySample='4h SLA; Support availability 99.9% in window; '+'X'.repeat(95)+' MUST NOT OMIT; '+Array.from({length:9},(_,i)=>'Fictional requirement '+(i+1)).join(';');
+ await input.fill(boundarySample);assert.equal(await output.isVisible(),false);
+ await input.focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+ const excerpts=await output.innerText();
+ assert.equal(excerpts.split(status).length-1,8);
+ assert.ok(excerpts.includes('Support availability 99')&&excerpts.includes('9% in window'));
+ assert.ok(!excerpts.includes('99.9%')&&!excerpts.includes('4h SLA')&&!excerpts.includes('MUST NOT OMIT'));
+ assert.ok(excerpts.includes('X'.repeat(90))&&!excerpts.includes('X'.repeat(91)));
+ assert.ok(excerpts.includes('Fictional requirement 5')&&!excerpts.includes('Fictional requirement 6'));
+ if(lang==='en')assert.deepEqual([...excerpts.matchAll(/-> Section (\d)/g)].map(m=>m[1]),['2','3','4','5','2','3','4','5']);
  assert.ok(await page.locator('a[href$="'+discovery+'"]').count()>0);
  assert.equal(await page.locator('.languages a[aria-current="page"]').getAttribute('hreflang'),lang);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,file+' overflow '+width);
