@@ -13,6 +13,12 @@ Use the separate local accessibility checklist for fictional evidence planning a
 
 [English](https://ziontechgroup.com/zion-ai-accessibility-auditor/#review) · [Português (Brasil)](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-pt.html#review) · [Español](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-es.html#review) · [Français](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-fr.html#review) · [Deutsch](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-de.html#review)
 
+## Manual AI pilot evidence review
+
+The separate fictional [AI pilot evidence review](https://ziontechgroup.com/ai-compliance-auditor/#review) asks about review responsibilities and evidence. It does not decide eligibility, certify compliance or grant approval. No RFP data is transferred.
+
+[English](https://ziontechgroup.com/ai-compliance-auditor/#review) · [Português (Brasil)](https://ziontechgroup.com/ai-compliance-auditor/pt/#review) · [Español](https://ziontechgroup.com/ai-compliance-auditor/es/#review) · [Français](https://ziontechgroup.com/ai-compliance-auditor/fr/#review) · [Deutsch](https://ziontechgroup.com/ai-compliance-auditor/de/#review)
+
 ## Zion App Network (related apps)
 - [zion-ai-quote-builder](https://github.com/Zion-support/zion-ai-quote-builder) — https://ziontechgroup.com/zion-ai-quote-builder/
 - [zion-ai-contract-guardian](https://github.com/Zion-support/zion-ai-contract-guardian) — https://ziontechgroup.com/zion-ai-contract-guardian/
