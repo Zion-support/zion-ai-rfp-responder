@@ -12,6 +12,18 @@ const cases=[
 const site='https://ziontechgroup.com';
 const plans=site+'/en/plans/';
 const accessibility=lang=>site+'/zion-ai-accessibility-auditor/'+(lang==='en'?'':lang==='pt-BR'?'index-pt.html':'index-'+lang+'.html')+'#review';
+const pilotLabel={"en":"AI pilot evidence review","pt-BR":"Revisão de evidências para piloto de IA","es":"Revisión de evidencias para un piloto de IA","fr":"Revue des justificatifs d’un pilote IA","de":"Nachweisprüfung für einen KI-Pilotversuch"};
+const pilotDescription={"en":"Fictional checklist for questions to discuss with a qualified reviewer. No eligibility decision, compliance certification or approval; no RFP data is transferred.","pt-BR":"Checklist fictício de perguntas para discutir com uma pessoa qualificada. Não decide habilitação, certifica conformidade nem concede aprovação; nenhum dado do RFP é transferido.","es":"Lista ficticia de preguntas para tratar con una persona cualificada. No decide la elegibilidad, certifica el cumplimiento ni concede aprobación; no se transfieren datos del RFP.","fr":"Liste fictive de questions à examiner avec une personne qualifiée. Elle ne statue pas sur l’éligibilité, ne certifie pas la conformité et ne vaut pas approbation ; aucune donnée du RFP n’est transférée.","de":"Fiktive Checkliste für Fragen an eine qualifizierte prüfende Person. Keine Entscheidung über die Eignung, keine Konformitätszertifizierung oder Freigabe; keine RFP-Daten werden übertragen."};
+const pilotURL=lang=>site+'/ai-compliance-auditor/'+(lang==='en'?'':(lang==='pt-BR'?'pt':lang)+'/')+'#review';
+function checkPilot(html,lang){
+ const href=pilotURL(lang);
+ assert.ok(html.includes('id="pilot-evidence-review" href="'+href+'" lang="'+lang+'" hreflang="'+lang+'"'));
+ assert.equal((html.match(/id="pilot-evidence-review"/g)||[]).length,1);
+ assert.ok(html.includes(pilotLabel[lang]));
+ assert.ok(html.includes(pilotDescription[lang]));
+ assert.doesNotMatch(html,/EU AI Act and GDPR readiness checks for AI systems\./);
+ assert.ok(fs.readFileSync('README.md','utf8').includes(href));
+}
 function checkCTA(){
  for(const [file,lang,, ,discovery] of cases){
   const html=fs.readFileSync(path.join(process.cwd(),file),'utf8');
@@ -21,6 +33,7 @@ function checkCTA(){
    assert.equal(href,site+discovery,file);
    assert.match(attrs,new RegExp('hreflang="'+lang+'"'),file);
   }
+  checkPilot(html,lang);
   const review=accessibility(lang);
   assert.ok(html.includes('id="accessibility-planner" href="'+review+'" lang="'+lang+'" hreflang="'+lang+'"'));
   assert.equal((html.match(/id="accessibility-planner"/g)||[]).length,1);
@@ -39,6 +52,12 @@ function checkCTA(){
  console.log('Five locale CTA contracts passed');
 }
 checkCTA();
+const pilotEN=fs.readFileSync('index.html','utf8'), pilotPT=fs.readFileSync('index-pt-br.html','utf8');
+const oldClaim=pilotEN.replace(pilotDescription.en,'EU AI Act and GDPR readiness checks for AI systems.');
+assert.notEqual(oldClaim,pilotEN);assert.throws(()=>checkPilot(oldClaim,'en'));
+const wrongPilot=pilotPT.replace(pilotURL('pt-BR'),pilotURL('en'));
+assert.notEqual(wrongPilot,pilotPT);assert.throws(()=>checkPilot(wrongPilot,'pt-BR'));
+console.log('Two negative pilot capability and language mutations rejected');
 if(!process.argv.includes('--static-only')) (async()=>{
 const {chromium}=require('playwright');
 const browser=await chromium.launch();
@@ -144,6 +163,39 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.equal(await output.isVisible(),false);
  assert.equal(traffic.length,0);assert.equal(errors.length,0);
  console.log(file,width,'native manual accessibility planner GET-only keyboard roundtrip, blank RFP unchanged');
+ const pilot=pilotURL(lang), pilotPage=pilot.split('#')[0], pilotRequests=[];
+ await page.route(pilotPage,r=>{
+  pilotRequests.push([r.request().method(),r.request().url(),r.request().postData()]);
+  assert.equal(r.request().method(),'GET');assert.equal(r.request().postData(),null);
+  return r.fulfill({contentType:'text/html;charset=utf-8',body:'<!doctype html><html lang="'+lang+'"><head><link rel="canonical" href="'+pilotPage+'"></head><main><form method="dialog" id="review" tabindex="-1"><h1>Pilot evidence fixture</h1><input type="checkbox"><input type="checkbox"><input type="checkbox"><input type="checkbox"><div id="open"></div></form></main></html>'});
+ });
+ await page.goto(start+'#demo');
+ await page.locator('#demo:focus').waitFor();
+ const pilotLink=page.locator('#pilot-evidence-review');
+ assert.equal(await pilotLink.getAttribute('href'),pilot);
+ assert.equal(await pilotLink.getAttribute('lang'),lang);
+ assert.equal(await pilotLink.getAttribute('hreflang'),lang);
+ for(let i=0;i<30;i++){
+  await page.keyboard.press('Tab');
+  if(await pilotLink.evaluate(e=>e===document.activeElement))break;
+ }
+ assert.equal(await pilotLink.evaluate(e=>e===document.activeElement),true);
+ assert.equal(await pilotLink.evaluate(e=>getComputedStyle(e).outlineStyle),'solid');
+ await Promise.all([page.waitForURL(pilot),page.keyboard.press('Enter')]);
+ await page.locator('#review:focus').waitFor();
+ assert.equal(await page.locator('html').getAttribute('lang'),lang);
+ assert.equal(await page.locator('link[rel=canonical]').getAttribute('href'),pilotPage);
+ assert.equal(await page.locator('#review input[type=checkbox]').count(),4);
+ assert.equal(await page.locator('#review input:checked').count(),0);
+ assert.equal(await page.locator('#open').innerText(),'');
+ assert.deepEqual(pilotRequests,[['GET',pilotPage,null]]);
+ await page.goBack();
+ assert.equal(page.url(),start+'#demo');
+ assert.equal(await input.inputValue(),'');
+ assert.equal(await output.innerText(),'');
+ assert.equal(await output.isVisible(),false);
+ assert.equal(traffic.length,0);assert.equal(errors.length,0);
+ console.log(file,width,'native pilot evidence GET-only keyboard roundtrip, no RFP data transferred');
  await page.close();console.log(file,width,'PASS; exact native CTA destinations and no external requests');
 }
 }finally{await browser.close()}
