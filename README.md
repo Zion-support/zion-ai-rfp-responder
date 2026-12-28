@@ -1,11 +1,15 @@
 # Zion AI RFP Responder
 
-A browser-local rule-based planning demo that organizes up to eight fictional or anonymized RFP requirements into a preliminary outline for human review. It does not assess eligibility, certify compliance, confirm pricing or submit bids. Do not enter confidential bid documents, personal data, credentials or customer details. Part of the Zion Tech Group app network.
+A browser-local rule-based planning demo that organizes excerpts from fictional or anonymized RFP requirements into a preliminary outline for human review. It does not assess eligibility, certify compliance, confirm pricing or submit bids. Do not enter confidential bid documents, personal data, credentials or customer details. Part of the Zion Tech Group app network.
 
 - 📐 Live app: https://ziontechgroup.com/zion-ai-rfp-responder/
 - 💼 Plans & pricing: https://ziontechgroup.com/en/plans/
 - 🧭 Free online Discovery: https://ziontechgroup.com/en/discovery/#dq
 - 🌐 Network notes: see [NETWORK.md](NETWORK.md)
+
+## Demo excerpt limits
+
+The demo splits on periods (including decimal points), line breaks and semicolons, ignores fragments of eight or fewer JavaScript text units, keeps the first eight remaining fragments, and displays at most 90 text units each. English Section numbers follow position, not semantics. These excerpts are not an exhaustive requirement inventory; review the complete original source, even when an excerpt is missing or shortened.
 
 ## Manual accessibility review planning
 
