@@ -1,11 +1,17 @@
 # Zion AI RFP Responder
 
-AI-assisted RFP response generation for IT services and hardware bids. Part of the Zion Tech Group app network.
+A browser-local rule-based planning demo that organizes up to eight fictional or anonymized RFP requirements into a preliminary outline for human review. It does not assess eligibility, certify compliance, confirm pricing or submit bids. Do not enter confidential bid documents, personal data, credentials or customer details. Part of the Zion Tech Group app network.
 
 - 📐 Live app: https://ziontechgroup.com/zion-ai-rfp-responder/
 - 💼 Plans & pricing: https://ziontechgroup.com/en/plans/
-- 📞 Discovery call: https://ziontechgroup.com/discovery/
+- 🧭 Free online Discovery: https://ziontechgroup.com/en/discovery/#dq
 - 🌐 Network notes: see [NETWORK.md](NETWORK.md)
+
+## Manual accessibility review planning
+
+Use the separate local accessibility checklist for fictional evidence planning and human review. It does not scan websites, certify WCAG conformance or apply fixes. No RFP data is transferred.
+
+[English](https://ziontechgroup.com/zion-ai-accessibility-auditor/#review) · [Português (Brasil)](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-pt.html#review) · [Español](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-es.html#review) · [Français](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-fr.html#review) · [Deutsch](https://ziontechgroup.com/zion-ai-accessibility-auditor/index-de.html#review)
 
 ## Zion App Network (related apps)
 - [zion-ai-quote-builder](https://github.com/Zion-support/zion-ai-quote-builder) — https://ziontechgroup.com/zion-ai-quote-builder/
