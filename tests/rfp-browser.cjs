@@ -32,6 +32,43 @@ function checkMethod(html,lang){
  const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
  assert.ok(script.includes('s.length>8')&&script.includes('.slice(0,8)')&&script.includes('r.slice(0,90)'));
 }
+const zeroContracts={
+  "en": [
+    "No excerpts were selected by the demo’s length filter. This does not mean requirements are absent or satisfied. No outline was generated. Review the complete original text manually; use only fictional or anonymized samples here.",
+    "For example, short fictional items “SLA; ISO; 4h” all fall below the excerpt threshold. Review the original requirements, not just selected excerpts. The separate read-only procurement example does not assess eligibility or approve purchases; no RFP data is transferred.",
+    "Practice a manual scope comparison in AI Procurement Copilot"
+  ],
+  "pt-BR": [
+    "Nenhum trecho foi selecionado pelo filtro de comprimento da demonstração. Isso não significa que os requisitos estejam ausentes ou atendidos. Nenhum esboço foi gerado. Revise manualmente o texto original completo; use aqui apenas amostras fictícias ou anonimizadas.",
+    "Por exemplo, os itens fictícios curtos “SLA; ISO; 4h” ficam todos abaixo do limite de comprimento dos trechos. Revise os requisitos originais, não apenas os trechos selecionados. O exemplo separado de compras, apenas para consulta, não decide habilitação nem aprova compras; nenhum dado do RFP é transferido.",
+    "Praticar a comparação manual de escopo no AI Procurement Copilot"
+  ],
+  "es": [
+    "El filtro de longitud de la demostración no seleccionó ningún fragmento. Esto no significa que los requisitos estén ausentes o cumplidos. No se generó ningún esquema. Revisa manualmente el texto original completo; utiliza aquí solo muestras ficticias o anonimizadas.",
+    "Por ejemplo, los elementos ficticios breves «SLA; ISO; 4h» quedan por debajo del umbral de longitud de los fragmentos. Revisa los requisitos originales, no solo los fragmentos seleccionados. El ejemplo independiente de compras, solo de consulta, no determina la elegibilidad ni aprueba compras; no se transfieren datos del RFP.",
+    "Practicar una comparación manual de alcance en AI Procurement Copilot"
+  ],
+  "fr": [
+    "Le filtre de longueur de la démonstration n’a sélectionné aucun extrait. Cela ne signifie pas que les exigences sont absentes ou satisfaites. Aucune trame n’a été générée. Relisez manuellement le texte original complet ; utilisez ici uniquement des exemples fictifs ou anonymisés.",
+    "Par exemple, les éléments fictifs courts « SLA; ISO; 4h » restent tous sous le seuil de longueur des extraits. Relisez les exigences originales, pas seulement les extraits sélectionnés. L’exemple distinct d’achat, en consultation seule, ne statue pas sur l’éligibilité et n’approuve aucun achat ; aucune donnée du RFP n’est transférée.",
+    "S’exercer à la comparaison manuelle de périmètres dans AI Procurement Copilot"
+  ],
+  "de": [
+    "Der Längenfilter der Demo hat keine Textausschnitte ausgewählt. Das bedeutet nicht, dass Anforderungen fehlen oder erfüllt sind. Es wurde keine Gliederung erstellt. Prüfen Sie den vollständigen Originaltext manuell; verwenden Sie hier nur fiktive oder anonymisierte Beispiele.",
+    "Die kurzen fiktiven Einträge „SLA; ISO; 4h“ liegen beispielsweise alle unter der Längenschwelle für Textausschnitte. Prüfen Sie die Originalanforderungen, nicht nur ausgewählte Ausschnitte. Das separate Einkaufsbeispiel dient nur zur Ansicht, bewertet keine Eignung und genehmigt keine Einkäufe; RFP-Daten werden nicht übertragen.",
+    "Einen manuellen Vergleich von Leistungsumfängen im AI Procurement Copilot üben"
+  ]
+};
+const scopeURL=lang=>site+'/ai-procurement-copilot/'+(lang==='en'?'':'index-'+lang.toLowerCase()+'.html')+'#scope-example';
+function checkZero(html,lang){
+ const [warning,note,label]=zeroContracts[lang], target=scopeURL(lang);
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ assert.ok(script.includes('if(reqs.length===0){o.style.display=\'block\';o.textContent='+JSON.stringify(warning)+';return;}'));
+ assert.ok(html.includes('<p class="lead" id="manual-scope-note">'+note+'</p>'));
+ assert.ok(html.includes('<a id="manual-scope-link" href="'+target+'" lang="'+lang+'" hreflang="'+lang+'" aria-describedby="manual-scope-note">'+label+'</a>'));
+ assert.equal((html.match(/<a\b/g)||[]).length,lang==='en'?35:18);
+ assert.ok(fs.readFileSync('README.md','utf8').includes(target));
+}
 function checkCTA(){
  for(const [file,lang,, ,discovery] of cases){
   const html=fs.readFileSync(path.join(process.cwd(),file),'utf8');
@@ -43,6 +80,7 @@ function checkCTA(){
   }
   checkPilot(html,lang);
   checkMethod(html,lang);
+  checkZero(html,lang);
   const review=accessibility(lang);
   assert.ok(html.includes('id="accessibility-planner" href="'+review+'" lang="'+lang+'" hreflang="'+lang+'"'));
   assert.equal((html.match(/id="accessibility-planner"/g)||[]).length,1);
@@ -72,6 +110,10 @@ assert.throws(()=>checkMethod(pilotPT.replace(/<p class="lead" id="extraction-me
 assert.throws(()=>checkMethod(pilotPT.replace('aria-describedby="extraction-method"',''),'pt-BR'));
 assert.ok(fs.readFileSync('README.md','utf8').includes('not an exhaustive requirement inventory'));
 console.log('Five excerpt-method contracts; three missing/false/inaccessible method mutants rejected');
+assert.throws(()=>checkZero(pilotPT.replace('if(reqs.length===0)','if(false)'),'pt-BR'));
+assert.throws(()=>checkZero(pilotPT.replace(scopeURL('pt-BR'),scopeURL('en')),'pt-BR'));
+assert.throws(()=>checkZero(pilotEN.replace('aria-describedby="manual-scope-note"','aria-describedby="missing"'),'en'));
+console.log('Five zero excerpt contracts and three negative mutants rejected');
 if(!process.argv.includes('--static-only')) (async()=>{
 const {chromium}=require('playwright');
 const browser=await chromium.launch();
@@ -94,6 +136,22 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.equal(await page.locator('#extraction-method').isVisible(),true);
  await input.focus();await page.keyboard.press('Tab');assert.equal(await button.evaluate(e=>document.activeElement===e),true);
  await page.keyboard.press('Enter');assert.ok((await output.innerText()).length>0);
+ const blankMessage=await output.innerText();
+ for(const sample of ['SLA; ISO; 4h','12345678','...;\n;']){
+  await input.fill(sample);assert.equal(await output.isVisible(),false);
+  await input.focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+  assert.equal(await output.innerText(),zeroContracts[lang][0]);
+  assert.notEqual(await output.innerText(),blankMessage);
+  assert.equal((await output.innerText()).split(status).length-1,0);
+  assert.equal(await output.isVisible(),true);
+ }
+ await input.fill('12345678; 123456789');
+ assert.equal(await output.isVisible(),false);
+ await input.focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+ assert.equal((await output.innerText()).split(status).length-1,1);
+ assert.ok((await output.innerText()).includes('123456789'));
+ assert.ok(!(await output.innerText()).includes(zeroContracts[lang][0]));
+ console.log(file,width,'zero excerpts fail closed and eight/nine text-unit boundary');
  const example=Array.from({length:10},(_,i)=>'Example requirement number '+i).join(';')+'; <img src=x onerror=alert(1)> test';
  await input.fill(example);assert.equal(await output.isVisible(),false);
  await input.focus();await page.keyboard.press('Tab');await page.keyboard.press('Enter');
@@ -223,6 +281,37 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.equal(await output.isVisible(),false);
  assert.equal(traffic.length,0);assert.equal(errors.length,0);
  console.log(file,width,'native pilot evidence GET-only keyboard roundtrip, no RFP data transferred');
+ const scope=scopeURL(lang),scopePage=scope.split('#')[0],scopeRequests=[];
+ await page.route(scopePage,r=>{
+  scopeRequests.push([r.request().method(),r.request().url(),r.request().postData()]);
+  assert.equal(r.request().method(),'GET');assert.equal(r.request().postData(),null);
+  return r.fulfill({contentType:'text/html;charset=utf-8',body:'<!doctype html><html lang="'+lang+'"><main><h2 id="scope-example" tabindex="-1">Procurement scope fixture</h2><ol><li>One</li><li>Two</li><li>Three</li></ol></main></html>'});
+ });
+ await page.goto(start+'#demo');
+ await page.locator('#demo:focus').waitFor();
+ assert.equal(await input.inputValue(),'');
+ const scopeLink=page.locator('#manual-scope-link');
+ assert.equal(await scopeLink.getAttribute('href'),scope);
+ assert.equal(await scopeLink.getAttribute('lang'),lang);
+ assert.equal(await scopeLink.getAttribute('hreflang'),lang);
+ assert.equal(await scopeLink.getAttribute('aria-describedby'),'manual-scope-note');
+ assert.equal(await page.locator('#manual-scope-note').innerText(),zeroContracts[lang][1]);
+ assert.equal(await scopeLink.innerText(),zeroContracts[lang][2]);
+ await input.focus();await page.keyboard.press('Tab');assert.equal(await button.evaluate(e=>document.activeElement===e),true);
+ await page.keyboard.press('Tab');assert.equal(await scopeLink.evaluate(e=>document.activeElement===e),true);
+ await Promise.all([page.waitForURL(scope),page.keyboard.press('Enter')]);
+ await page.locator('#scope-example:focus').waitFor();
+ assert.equal(await page.locator('html').getAttribute('lang'),lang);
+ assert.equal(await page.locator('ol li').count(),3);
+ assert.equal(await page.locator('form,input,textarea,select,button').count(),0);
+ assert.deepEqual(scopeRequests,[['GET',scopePage,null]]);
+ await page.goBack();
+ assert.equal(page.url(),start+'#demo');
+ assert.equal(await input.inputValue(),'');
+ assert.equal(await output.innerText(),'');
+ assert.equal(await output.isVisible(),false);
+ assert.equal(traffic.length,0);assert.equal(errors.length,0);
+ console.log(file,width,'native manual procurement scope GET-only keyboard roundtrip');
  await page.close();console.log(file,width,'PASS; exact native CTA destinations and no external requests');
 }
 }finally{await browser.close()}
