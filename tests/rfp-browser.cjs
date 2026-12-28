@@ -11,6 +11,7 @@ const cases=[
 ];
 const site='https://ziontechgroup.com';
 const plans=site+'/en/plans/';
+const accessibility=lang=>site+'/zion-ai-accessibility-auditor/'+(lang==='en'?'':lang==='pt-BR'?'index-pt.html':'index-'+lang+'.html')+'#review';
 function checkCTA(){
  for(const [file,lang,, ,discovery] of cases){
   const html=fs.readFileSync(path.join(process.cwd(),file),'utf8');
@@ -20,6 +21,12 @@ function checkCTA(){
    assert.equal(href,site+discovery,file);
    assert.match(attrs,new RegExp('hreflang="'+lang+'"'),file);
   }
+  const review=accessibility(lang);
+  assert.ok(html.includes('id="accessibility-planner" href="'+review+'" lang="'+lang+'" hreflang="'+lang+'"'));
+  assert.equal((html.match(/id="accessibility-planner"/g)||[]).length,1);
+  assert.ok(fs.readFileSync('README.md','utf8').includes(review));
+  assert.doesNotMatch(html,/WCAG accessibility scanning and fix guidance/);
+  assert.doesNotMatch(fs.readFileSync('README.md','utf8'),/AI-assisted RFP response generation/);
   const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
   assert.deepEqual(script.match(/https:\/\/ziontechgroup\.com(?:\/[a-z-]+)?\/discovery\/#dq/g),[site+discovery],file);
   const planLinks=[...html.matchAll(/<a[^>]*href="(https:\/\/ziontechgroup\.com(?:\/[a-z-]+)?\/plans\/)"([^>]*)>/g)];
@@ -103,6 +110,40 @@ for(const [file,lang,status,next,discovery] of cases) for(const width of [200,39
  assert.equal(navigation.length,3);
  assert.ok(navigation.every(([m,u])=>m==='GET' && (u===discoveryPage||u===plans)));
  assert.equal(traffic.length,0);assert.equal(errors.length,0);
+ // New separate accessibility planning handoff; no real requirements or output transfer.
+ const review=accessibility(lang), reviewPage=review.split('#')[0];
+ const reviewRequests=[];
+ await page.route(reviewPage,r=>{
+  reviewRequests.push([r.request().method(),r.request().url(),r.request().postData()]);
+  assert.equal(r.request().method(),'GET');
+  assert.equal(r.request().postData(),null);
+  return r.fulfill({contentType:'text/html;charset=utf-8',body:'<!doctype html><html lang="'+lang+'"><main><h1 id="review">Accessibility review fixture</h1></main></html>'});
+ });
+ await page.goto(start+'#demo');
+ await page.locator('#demo:focus').waitFor();
+ assert.equal(await input.inputValue(),'');
+ assert.equal(await output.innerText(),'');
+ assert.equal(await output.isVisible(),false);
+ const reviewLink=page.locator('#accessibility-planner');
+ assert.equal(await reviewLink.getAttribute('lang'),lang);
+ assert.equal(await reviewLink.getAttribute('hreflang'),lang);
+ assert.equal(await reviewLink.getAttribute('href'),review);
+ for(let i=0;i<24;i++){
+  await page.keyboard.press('Tab');
+  if(await reviewLink.evaluate(e=>e===document.activeElement))break;
+ }
+ assert.equal(await reviewLink.evaluate(e=>e===document.activeElement),true);
+ await Promise.all([page.waitForURL(review),page.keyboard.press('Enter')]);
+ assert.equal(await page.locator('html').getAttribute('lang'),lang);
+ assert.equal(await page.locator('#review').count(),1);
+ assert.deepEqual(reviewRequests,[['GET',reviewPage,null]]);
+ await page.goBack();
+ assert.equal(page.url(),start+'#demo');
+ assert.equal(await input.inputValue(),'');
+ assert.equal(await output.innerText(),'');
+ assert.equal(await output.isVisible(),false);
+ assert.equal(traffic.length,0);assert.equal(errors.length,0);
+ console.log(file,width,'native manual accessibility planner GET-only keyboard roundtrip, blank RFP unchanged');
  await page.close();console.log(file,width,'PASS; exact native CTA destinations and no external requests');
 }
 }finally{await browser.close()}
